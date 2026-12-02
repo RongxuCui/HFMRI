@@ -7,3 +7,7 @@ build/
 data/
 output/
 *.zip
+
+third_party/SwinIR/model_zoo/**/*.pth
+third_party/SwinIR/results/
+third_party/SwinIR/testsets/

@@ -156,3 +156,19 @@ python test.py -m output/run1 --skip_render_train
 ## Acknowledgement
 
 The rasterizer and training scaffold are based on R2-Gaussian (Zha et al., *Rectifying Radiative Gaussian Splatting for Tomographic Reconstruction*, NeurIPS 2024, https://arxiv.org/abs/2405.20693). This repository changes that pipeline to orthographic thick-slice rendering. The underlying Gaussian implementation comes from 3D Gaussian Splatting. See `LICENSE.md`. That license allows non-commercial research and evaluation use only.
+
+
+## SwinIR denoising
+
+This branch adds grayscale SwinIR denoising on rendered slices. `main` does not include it.
+
+```sh
+pip install timm requests
+mkdir -p third_party/SwinIR/model_zoo/swinir
+wget -O third_party/SwinIR/model_zoo/swinir/004_grayDN_DFWB_s128w8_SwinIR-M_noise15.pth \
+  https://github.com/JingyunLiang/SwinIR/releases/download/v0.0/004_grayDN_DFWB_s128w8_SwinIR-M_noise15.pth
+
+python test.py -m output/demo --skip_render_train --denoise
+```
+
+`--denoise` loads a 1-channel denoising SwinIR and runs it on the rendered image before metrics are computed. The checkpoint above is the official noise-15 grayscale model. Weights are not stored in git; download them with the command above. SwinIR itself is the code of Jingyun Liang et al., https://github.com/JingyunLiang/SwinIR.
