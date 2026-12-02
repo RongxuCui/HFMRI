@@ -1,32 +1,32 @@
 # HFMRI
 
-厚层正交切片上的三维高斯渲染。每个像素在切片中平面采样三维高斯，用像素间距和层厚做正交投影，再把密度沿像素累加。
+3D Gaussian rendering for thick orthogonal slices. Each pixel samples the Gaussians on the slice mid-plane. The projection is orthographic, using the pixel spacing and slice thickness, and densities are summed per pixel.
 
-下面的命令都在仓库根目录执行。`-s` 是场景目录，`-m` 是输出目录。
+Run every command from the repository root. `-s` is the scene directory and `-m` is the output directory.
 
-## 环境
+## Setup
 
-已在 Linux、Python 3.9、PyTorch 1.12.1、CUDA 11.6 上跑通。需要一块 NVIDIA GPU，以及带 `nvcc` 的 CUDA Toolkit 11.6（conda 里的 `cudatoolkit` 只有运行库，编译扩展时不够）。
+Tested on Linux with Python 3.9, PyTorch 1.12.1, and CUDA 11.6. You need an NVIDIA GPU and a CUDA Toolkit 11.6 install that provides `nvcc`. The `cudatoolkit` package from conda is only the runtime and is not enough to compile the extension.
 
 ```sh
 git clone https://github.com/RongxuCui/HFMRI.git
 cd HFMRI
-export CUDA_HOME=/usr/local/cuda-11.6   # 改成你的 nvcc 所在目录
+export CUDA_HOME=/usr/local/cuda-11.6   # directory that contains nvcc
 export PATH="$CUDA_HOME/bin:$PATH"
 
 conda env create --file environment.yml
 conda activate hfmri
 ```
 
-`environment.yml` 会编译 `hfmri/submodules/xray-gaussian-rasterization-voxelization`。如果这一步失败，先确认 `nvcc` 可用，再在仓库根目录单独执行：
+`environment.yml` builds `hfmri/submodules/xray-gaussian-rasterization-voxelization`. If that step fails, check that `nvcc` is on `PATH`, then run this from the repository root:
 
 ```sh
 pip install -e hfmri/submodules/xray-gaussian-rasterization-voxelization --no-build-isolation
 ```
 
-## 准备一个能跑的场景
+## Make a scene you can run
 
-没有现成数据时，用下面的脚本生成一个 64×64 的演示场景。切片里的路径是相对仓库根目录的，所以训练也要从这里启动。
+If you do not have data yet, this script writes a 64×64 demo scene. Paths inside the slices are relative to the repository root, so start training from that same directory.
 
 ```sh
 python - << 'PY'
@@ -81,26 +81,26 @@ print("wrote", scene)
 PY
 ```
 
-然后先跑 200 步，确认安装和数据都通：
+Run 200 iterations first to check the install and the data:
 
 ```sh
 python train.py -s data/demo -m output/demo --iterations 200
 python test.py -m output/demo --skip_render_train
 ```
 
-训练会在 `output/demo/` 写下 `cfg_args`、TensorBoard 日志，以及 `point_cloud/iteration_*/point_cloud.pickle`。测试读取同一个 `-m` 目录，默认 `--iteration -1`，也就是最新一次保存。渲染图在 `output/demo/test/iter_*/render_test/`，指标在同级的 `results.json`。
+Training writes `cfg_args`, TensorBoard logs, and `point_cloud/iteration_*/point_cloud.pickle` under `output/demo/`. Testing reads that same `-m` directory. `--iteration -1`, the default, loads the latest saved model. Rendered images go to `output/demo/test/iter_*/render_test/`, and metrics go to `results.json` beside that folder.
 
-看训练曲线：
+View the training curves:
 
 ```sh
 tensorboard --logdir output/demo
 ```
 
-正式训练去掉 `--iterations 200` 即可，默认 30000 步，并在 7000 步和最后一步保存模型。
+For a full run, drop `--iterations 200`. The default is 30,000 iterations, with checkpoints of the Gaussians saved at step 7,000 and at the end.
 
-## 自己的数据
+## Your own data
 
-场景目录里要有 `dataset.json` 和 `points3d.ply`。`dataset.json` 的例子：
+A scene directory needs `dataset.json` and `points3d.ply`. Example `dataset.json`:
 
 ```json
 {
@@ -112,23 +112,23 @@ tensorboard --logdir output/demo
 }
 ```
 
-`train_ids` 和 `test_ids` 必须和 `ids` 里的字符串完全一致。这些路径按你启动 Python 时的工作目录打开，不是相对场景目录。
+Strings in `train_ids` and `test_ids` must match `ids` exactly. Those paths are opened from the working directory where you launch Python, not from the scene directory.
 
-每个 pickle 需要这些字段：
+Each pickle needs these fields:
 
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| `density` | 二维切片，形状 `(H, W)` |
-| `rotation` | 长度 6。前 3 个数是行方向，后 3 个数是列方向 |
-| `position` | 切片中心，单位毫米 |
-| `pixel_spacing` | 两个像素间距，单位毫米，对应宽和高 |
-| `thickness` | 层厚，单位毫米 |
-| `window_center`、`window_width` | 显示窗位、窗宽，测试存图时使用 |
-| `mask` | 与 `density` 同形状，测试时乘在渲染结果上 |
+| `density` | 2D slice, shape `(H, W)` |
+| `rotation` | Length 6. The first 3 values are the row direction, the next 3 are the column direction |
+| `position` | Slice center, in millimeters |
+| `pixel_spacing` | Two spacings, in millimeters, for width and height |
+| `thickness` | Slice thickness, in millimeters |
+| `window_center`, `window_width` | Display window, used when test images are saved |
+| `mask` | Same shape as `density`. Multiplied onto the rendering at test time |
 
-密度会除以 `max_density`。几何在代码里从毫米换成米。`points3d.ply` 的顶点必须有 `x`、`y`、`z`、`density` 四个属性，坐标单位是米，放在场景目录下。
+Density is divided by `max_density`. Geometry is converted from millimeters to meters in the loader. `points3d.ply` must sit in the scene directory. Its vertices need the properties `x`, `y`, `z`, and `density`, with coordinates in meters.
 
-## 常用参数
+## Common options
 
 ```sh
 python train.py -s data/demo -m output/run1 \
@@ -140,19 +140,19 @@ python train.py -s data/demo -m output/run1 \
   --save_iterations 7000 30000
 ```
 
-`--lambda_tv_z` 大于 0 时，会沿探测器法向平移 `delta_z`（默认 0.5 mm）再渲染一次，和原图做 L1。默认只保存高斯模型。需要中断后续训时，先让训练写出 checkpoint，再用它接着跑：
+When `--lambda_tv_z` is greater than 0, the camera is shifted by `delta_z` (default 0.5 mm) along the detector normal and that rendering is compared with the original image by L1. By default only the Gaussian model is saved. To resume after a stop, write a checkpoint during training and start from it:
 
 ```sh
 python train.py -s data/demo -m output/run1 --checkpoint_iterations 7000
 python train.py -s data/demo -m output/run1 --start_checkpoint output/run1/ckpt/chkpnt7000.pth
 ```
 
-只渲染测试切片：
+Render the test slices only:
 
 ```sh
 python test.py -m output/run1 --skip_render_train
 ```
 
-## 借鉴
+## Acknowledgement
 
-光栅化和训练脚手架借鉴了 R2-Gaussian（Zha et al., *Rectifying Radiative Gaussian Splatting for Tomographic Reconstruction*, NeurIPS 2024, https://arxiv.org/abs/2405.20693）。这里改成了正交厚层切片渲染。底层高斯实现来自 3D Gaussian Splatting，许可见 `LICENSE.md`。该许可限制为非商业的研究与评估用途。
+The rasterizer and training scaffold are based on R2-Gaussian (Zha et al., *Rectifying Radiative Gaussian Splatting for Tomographic Reconstruction*, NeurIPS 2024, https://arxiv.org/abs/2405.20693). This repository changes that pipeline to orthographic thick-slice rendering. The underlying Gaussian implementation comes from 3D Gaussian Splatting. See `LICENSE.md`. That license allows non-commercial research and evaluation use only.
